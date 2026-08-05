@@ -1,27 +1,15 @@
 # Python
 __pycache__/
 *.py[cod]
-*.sqlite3
 .env
 venv/
-.venv/
 
-# Django
+# Django stuff
+db.sqlite3
 media/
 staticfiles/
-
-# Flutter
-.dart_tool/
-.packages
-build/
-.flutter-plugins
-.flutter-plugins-dependencies
 
 # VS Code
 .vscode/
 
-# macOS
-.DS_Store
-
-# Windows
-Thumbs.db
+models.txt
