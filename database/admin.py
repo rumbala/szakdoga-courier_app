@@ -3,22 +3,32 @@ from django.contrib.auth.models import User,Group
 from django.contrib.auth import get_user_model  # <-- EZ HIÁNYZIK
 # Register your models here.
 from .models import Country, Region, Holiday, CountryHoliday, RegionHoliday, City, Address, TimeBonus, TimeBonusVehicle, DailyBonus, DailyBonusVehicle, ActivityLevelThreshold, ActivityStat, ActivityStatHistory, CityWeather, CityVehicle, Courier, CourierBillingAddress, CourierBillingAccount, Equipment, CourierPayment, CourierCity, Allergen, Ingredient, Product, ProductImage, Restaurant, OpeningTime, SpecialOpeningHours, ProductCategory, RestaurantProduct, RestaurantProductImage, RestaurantHolidays, Customer, CustomerBillingAddress, CustomerPaymentMethod, CustomerDeliveryAddress, Order, OrderItem, Task, TaskAssignment
-##alap térkép módosítás
-from django.contrib.gis.admin import GISModelAdmin
-class CityAdmin(GISModelAdmin):
-    default_lon = 18.23 * 1000000  # Alapértelmezett hosszúság (Pécs)
-    default_lat = 46.08 * 1000000  # Alapértelmezett szélesség (Pécs)
-    default_zoom = 12  # Zoom szint
 
-    # Alapértelmezett térképréteg módosítása (NASA helyett OpenStreetMap)
-    map_template = "gis/admin/openstreetmap.html"
+##alap térkép módosítás
+from django.contrib import admin
+from django.contrib.gis.admin import GISModelAdmin
+from django.contrib.gis.forms.widgets import OSMWidget  # FONTOS IMPORT!
+class CustomOSMWidget(OSMWidget):
+    map_srid = 4326  #SRID (WGS 84) koordináta rendszer
+@admin.register(City)
+class CityAdmin(GISModelAdmin):
+    gis_widget = CustomOSMWidget
+    
+    gis_widget_kwargs = {
+        'attrs': {
+            'default_lon': 18.2281, #Pécs hosszúság
+            'default_lat': 46.0727, #Pécs szélesség
+            'default_zoom': 12,#Város szintű zoom
+            'point_zoom': 13,
+        }
+    }
 
 #
 User = get_user_model()
 ##
 models = [
-    Country, Region, Holiday, CountryHoliday, RegionHoliday, City, Address, TimeBonus, TimeBonusVehicle, DailyBonus, DailyBonusVehicle, ActivityLevelThreshold, ActivityStat, ActivityStatHistory, CityWeather, CityVehicle, Courier, CourierBillingAddress, CourierBillingAccount, Equipment, CourierPayment, CourierCity, Allergen, Ingredient, Product, ProductImage, Restaurant, OpeningTime, SpecialOpeningHours, ProductCategory, RestaurantProduct, RestaurantProductImage, RestaurantHolidays, Customer, CustomerBillingAddress, CustomerPaymentMethod, CustomerDeliveryAddress, Order, OrderItem, Task, TaskAssignment
-
+    Country, Region, Holiday, CountryHoliday, RegionHoliday, Address, TimeBonus, TimeBonusVehicle, DailyBonus, DailyBonusVehicle, ActivityLevelThreshold, ActivityStat, ActivityStatHistory, CityWeather, CityVehicle, Courier, CourierBillingAddress, CourierBillingAccount, Equipment, CourierPayment, CourierCity, Allergen, Ingredient, Product, ProductImage, Restaurant, OpeningTime, SpecialOpeningHours, ProductCategory, RestaurantProduct, RestaurantProductImage, RestaurantHolidays, Customer, CustomerBillingAddress, CustomerPaymentMethod, CustomerDeliveryAddress, Order, OrderItem, Task, TaskAssignment
+#City
 ]
  
 for model in models:
