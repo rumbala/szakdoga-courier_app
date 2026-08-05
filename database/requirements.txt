@@ -1,0 +1,10 @@
+django
+djangorestframework
+django-phonenumber-field[phonenumbers]
+psycopg2               # PostgreSQL kapcsolat
+Pillow                 # képfeltöltéshez (ImageField)
+djangorestframework-simplejwt  # JWT auth
+GDAL
+psycopg2
+djangorestframework-simplejwt
+django-phonenumber-field
