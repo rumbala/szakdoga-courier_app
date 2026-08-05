@@ -336,8 +336,8 @@ class CourierPayment(models.Model):
 class CourierCity(models.Model):
     courier = models.ForeignKey(Courier, on_delete=models.SET_NULL, null=True)
     city = models.ForeignKey(City, on_delete=models.SET_NULL, null=True)
-    start_date = models.DateField()
-    last_active = models.DateField()
+    start_date = models.DateField(null=True,blank=True)
+    last_active = models.DateField(null=True,blank=True)
     is_active = models.BooleanField(default=True)
     class Meta:
         unique_together = ('courier', 'city')
@@ -708,3 +708,4 @@ class TaskAssignment(models.Model):
         ]
     def __str__(self):
         return f"Assignment #{self.id} - {self.courier} - {self.task}"
+    
