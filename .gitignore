@@ -5,11 +5,12 @@ __pycache__/
 .env
 venv/
 
+courier/settings.py
 # Django stuff
 db.sqlite3
 media/
 staticfiles/
-
+*settings.py*
 # VS Code
 .vscode/
 
