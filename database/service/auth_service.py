@@ -8,7 +8,29 @@ from django.core.mail import send_mail
 from database.service.sms_service import SMSService
 from rest_framework_simplejwt.tokens import RefreshToken
 from ..utils.security_utils import SecurityUtilService
+from django.contrib.auth import authenticate
 class CourierAuthService:
+    @staticmethod
+    def login_start(username, password):
+        if not username or not password:
+            raise serializers.ValidationError("A felhasználónév és a jelszó megadása kötelező!")
+        
+        user = authenticate(
+            username=username,
+            password=password
+        )
+
+        if not user:
+            raise serializers.ValidationError("Hibás bejelentkezési adatok!")
+
+        if not user.is_active:
+            raise serializers.ValidationError("Ez a fiók fel van függesztve!")
+
+        pre_auth_token = CourierAuthService.initiate_pre_auth(user)
+        twofa_methods = CourierAuthService.get_available_2fa_methods(user)
+
+        return {"pre_auth_token": pre_auth_token, **twofa_methods}
+
     @staticmethod
     def initiate_pre_auth(user) -> str:
         """pre_auth token és munkamenet létrehozása a cacheben"""

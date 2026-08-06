@@ -97,28 +97,6 @@ class CourierLoginSerializer(serializers.Serializer): #Szimpla Serializer, csak 
     username = serializers.CharField(write_only=True) 
     password = serializers.CharField(write_only=True)
     #fill inputs -> trigger_check -> select2famethod -> send mail/sms -> auth: send token
-    def validate(self, attrs):
-        username = attrs.get("username")
-        password = attrs.get("password")
-
-        if not username or not password:
-            raise serializers.ValidationError("A felhasználónév és a jelszó megadása kötelező!")
-        
-        #authenticate None-t ad vissza, ha nem stimmelnek az adatok
-        authenticated_user = authenticate(
-            username=username,
-            password=password
-        )
-        if not authenticated_user:
-            raise serializers.ValidationError("Hibás bejelentkezési adatok!")
-
-        if not authenticated_user.is_active:
-            raise serializers.ValidationError("Ez a fiók fel van függesztve!")
-
-        pre_auth_token = CourierAuthService.initiate_pre_auth(authenticated_user)
-        twofa_methods_data = CourierAuthService.get_available_2fa_methods(authenticated_user)
-
-        return {"pre_auth_token": pre_auth_token, **twofa_methods_data}
     
 class CourierSelect2FASerializer(serializers.Serializer):
     pre_auth_token = serializers.CharField(write_only=True)
