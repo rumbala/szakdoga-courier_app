@@ -20,7 +20,7 @@ from phonenumber_field.serializerfields import PhoneNumberField
 #----------------------------------------
 #------Courier registration--------------
 #----------------------------------------
-
+#[POST]
 class CourierRegistrationSerializer(serializers.ModelSerializer):
     username = serializers.CharField(write_only=True)
     email = serializers.EmailField(write_only=True)
@@ -82,3 +82,51 @@ class CourierRegistrationSerializer(serializers.ModelSerializer):
         return courier
 
     
+#----------------------------------------
+#-------------Courier login--------------
+#----------------------------------------
+#[POST]
+import uuid
+import random
+from django.contrib.auth import authenticate
+from django.core.cache import cache
+from django.core.mail import send_mail
+from .service.auth_service import CourierAuthService
+
+class CourierLoginSerializer(serializers.Serializer): #Szimpla Serializer, csak validálunk vele
+    username = serializers.CharField(write_only=True) 
+    password = serializers.CharField(write_only=True)
+    #fill inputs -> trigger_check -> select2famethod -> send mail/sms -> auth: send token
+    def validate(self, attrs):
+        username = attrs.get("username")
+        password = attrs.get("password")
+
+        if not username or not password:
+            raise serializers.ValidationError("A felhasználónév és a jelszó megadása kötelező!")
+        
+        #authenticate None-t ad vissza, ha nem stimmelnek az adatok
+        authenticated_user = authenticate(
+            username=username,
+            password=password
+        )
+        if not authenticated_user:
+            raise serializers.ValidationError("Hibás bejelentkezési adatok!")
+
+        if not authenticated_user.is_active:
+            raise serializers.ValidationError("Ez a fiók fel van függesztve!")
+
+        pre_auth_token = CourierAuthService.initiate_pre_auth(authenticated_user)
+        twofa_methods_data = CourierAuthService.get_available_2fa_methods(authenticated_user)
+
+        return {"pre_auth_token": pre_auth_token, **twofa_methods_data}
+    
+class CourierSelect2FASerializer(serializers.Serializer):
+    pre_auth_token = serializers.CharField(write_only=True)
+    two_fa_type = serializers.ChoiceField(
+        choices=["email", "sms"],
+        write_only=True
+    )
+
+class CourierLoginWith2FASerializer(serializers.Serializer):
+    pre_auth_token = serializers.CharField(write_only=True)
+    otp_code = serializers.CharField(write_only=True, max_length=6, min_length=6)
