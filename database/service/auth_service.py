@@ -5,7 +5,7 @@ from rest_framework import serializers
 from django.contrib.auth.models import User
 from ..models import Courier
 from django.core.mail import send_mail
-from database.service import SMSService
+from database.service.sms_service import SMSService
 from rest_framework_simplejwt.tokens import RefreshToken
 from ..utils.security_utils import SecurityUtilService
 class CourierAuthService:
