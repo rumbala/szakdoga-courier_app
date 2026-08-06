@@ -8,3 +8,5 @@ GDAL
 psycopg2
 djangorestframework-simplejwt
 django-phonenumber-field
+phonenumbers
+Pillow #imageFieldhez
