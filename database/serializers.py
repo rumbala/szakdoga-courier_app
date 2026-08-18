@@ -1,8 +1,8 @@
 from rest_framework import serializers #library - package
 from django.contrib.auth.models import User
 #from .models import Image #Maga az Image user
-from .models import Courier, City, CourierCity
-
+from .models import Courier, City, CourierCity, CourierPosition
+from .service.auth_service import CourierRegistrationService
 from phonenumber_field.serializerfields import PhoneNumberField
 #Miként alakuljanak a model-ek JSON formátumó objektummá
 """class ImageSerializer(serializers.ModelSerializer):
@@ -21,6 +21,15 @@ from phonenumber_field.serializerfields import PhoneNumberField
 #------Courier registration--------------
 #----------------------------------------
 #[POST]
+"""Serializer
+    ↓
+validáció
+    ↓
+View
+    ↓
+Service
+    ↓
+User + Courier + CourierCity létrehozása"""
 class CourierRegistrationSerializer(serializers.ModelSerializer):
     username = serializers.CharField(write_only=True)
     email = serializers.EmailField(write_only=True)
@@ -47,40 +56,18 @@ class CourierRegistrationSerializer(serializers.ModelSerializer):
             'vehicle_type',
             'city_id'
         ]
-    def validate_username(self, value): #todo telefonszám ellenőrzés is futár esetében. validate_<field_name>
+    def validate_username(self, value):
         if User.objects.filter(username=value).exists():
             raise serializers.ValidationError("Ez a felhasználónév már foglalt.")
         return value
+    
     def validate_phone_number(self, value):
         if Courier.objects.filter(phone_number=value).exists():
-            raise serializers.ValidationError(
-                "Ez a telefonszám már regisztrálva van."
-            )
+            raise serializers.ValidationError("Ez a telefonszám már regisztrálva van.")
         return value
 
     def create(self, validated_data):
-        city = validated_data.pop("city_id")
-
-        user = User.objects.create_user(
-            username=validated_data.pop("username"),
-            email=validated_data.pop("email"),
-            password=validated_data.pop("password"),
-            first_name=validated_data.pop("first_name"),
-            last_name=validated_data.pop("last_name"),
-        )
-
-        courier = Courier.objects.create(
-            user=user,
-            **validated_data
-        )
-
-        CourierCity.objects.create(
-            courier=courier,
-            city=city,
-            is_active=False
-        )
-        return courier
-
+        return CourierRegistrationService.register_courier(validated_data)
     
 #----------------------------------------
 #-------------Courier login--------------
@@ -105,6 +92,19 @@ class CourierSelect2FASerializer(serializers.Serializer):
         write_only=True
     )
 
+    def validate_pre_auth_token(self, value):
+        if not CourierAuthService.is_valid_token_format(value): 
+            raise serializers.ValidationError("Érvénytelen token formátum.") 
+        return value
+
 class CourierLoginWith2FASerializer(serializers.Serializer):
     pre_auth_token = serializers.CharField(write_only=True)
     otp_code = serializers.CharField(write_only=True, max_length=6, min_length=6)
+
+#----------------------------------------
+#-------------Courier position--------------
+#----------------------------------------
+class CourierPositionSerializer(serializers.Serializer):
+    latitude = serializers.DecimalField(max_digits=9,decimal_places=6)
+    longitude = serializers.DecimalField(max_digits=9,decimal_places=6)
+    updated_at = serializers.DateTimeField(read_only=True)
