@@ -262,6 +262,12 @@ class Courier(models.Model):
     status = models.CharField(max_length=20, choices=CourierStatus.choices, default=CourierStatus.OFFLINE)
     def __str__(self):
         return self.user.username
+    
+class CourierPosition(models.Model):
+    courier = models.OneToOneField(Courier,on_delete=models.CASCADE,related_name="position")
+    latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    updated_at = models.DateTimeField(auto_now=True)
 
 class CourierBillingAddress(models.Model):
     courier = models.ForeignKey(Courier,on_delete=models.CASCADE,related_name='billing_addresses')
