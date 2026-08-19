@@ -264,11 +264,24 @@ class Courier(models.Model):
         return self.user.username
     
 class CourierPosition(models.Model):
+    """Jelenleg csak >>BACKUP<< ként marad. Positiont >>Redis<< fogja tárolni."""
     courier = models.OneToOneField(Courier,on_delete=models.CASCADE,related_name="position")
     latitude = models.DecimalField(max_digits=9, decimal_places=6)
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
     updated_at = models.DateTimeField(auto_now=True)
 
+class CourierPositionHistory(models.Model):
+    """Csak rendelés lezárásakor kerül ide adat, batch-elve."""
+    courier = models.ForeignKey(Courier, on_delete=models.CASCADE, related_name="position_history")
+    order = models.ForeignKey("Order", on_delete=models.CASCADE, related_name="position_history")
+    latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    recorded_at = models.DateTimeField()  #snapshot készítés pillanatában
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["order", "recorded_at"]),
+        ]
 class CourierBillingAddress(models.Model):
     courier = models.ForeignKey(Courier,on_delete=models.CASCADE,related_name='billing_addresses')
     address = models.ForeignKey(Address, on_delete=models.CASCADE, null=True)
