@@ -8,7 +8,33 @@ from django.core.mail import send_mail
 from database.service.sms_service import SMSService
 from rest_framework_simplejwt.tokens import RefreshToken
 from ..utils.security_utils import SecurityUtilService
+from ..models import CourierCity
 from django.contrib.auth import authenticate
+from django.db import transaction
+
+class CourierRegistrationService:
+    @staticmethod
+    @transaction.atomic #inkonzisztencia ellen
+    def register_courier(validated_data: dict) -> Courier:
+        city = validated_data.pop("city_id")
+
+        user = User.objects.create_user(
+            username=validated_data.pop("username"),
+            email=validated_data.pop("email"),
+            password=validated_data.pop("password"),
+            first_name=validated_data.pop("first_name"),
+            last_name=validated_data.pop("last_name"),
+        )
+
+        courier = Courier.objects.create(user=user, **validated_data)
+
+        CourierCity.objects.create(
+            courier=courier,
+            city=city,
+            is_active=False
+        )
+        return courier
+    
 class CourierAuthService:
     @staticmethod
     def login_start(username, password):
@@ -30,14 +56,23 @@ class CourierAuthService:
         twofa_methods = CourierAuthService.get_available_2fa_methods(user)
 
         return {"pre_auth_token": pre_auth_token, **twofa_methods}
-
+    
+    @staticmethod
+    def is_valid_token_format(value): 
+        try: 
+            uuid.UUID(value) 
+            return True 
+        except (ValueError, AttributeError, TypeError): 
+            return False
+    
     @staticmethod
     def initiate_pre_auth(user) -> str:
         """pre_auth token és munkamenet létrehozása a cacheben"""
         pre_auth_token = str(uuid.uuid4())
         cache_data = {
             "user_id": user.id,
-            "otp_code": None
+            "otp_code": None,
+            "purpose": "courier_login",
         }
         # 5 percig érvényes a munkamenet
         cache.set(f"pre_auth_{pre_auth_token}", cache_data, timeout=300)
@@ -94,7 +129,7 @@ class CourierAuthService:
                 recipient_list=[email],
             )
         elif two_fa_type == 'sms':
-            phone_number = user.phone_number
+            phone_number = courier.phone_number
             if not phone_number:
                 raise serializers.ValidationError("A felhasználónak nincs beállítva telefonszáma!")
                         
@@ -132,4 +167,5 @@ class CourierAuthService:
         return {
             "refresh": str(refresh),
             "access": str(refresh.access_token),
-        }    
+        }
+
