@@ -1,4 +1,6 @@
 #from django.db import models
+import uuid
+
 from django.contrib.gis.db import models
 from django.contrib.auth.models import User
 from django.db.models import Q
@@ -271,12 +273,12 @@ class CourierPosition(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 class CourierPositionHistory(models.Model):
-    """Csak rendelés lezárásakor kerül ide adat, batch-elve."""
+    """Ritkított GPS snapshotok"""
+    snapshot_id = models.UUIDField(default=uuid.uuid4,unique=True,editable=False)
     courier = models.ForeignKey(Courier, on_delete=models.CASCADE, related_name="position_history")
     order = models.ForeignKey("Order", on_delete=models.CASCADE, related_name="position_history")
-    latitude = models.DecimalField(max_digits=9, decimal_places=6)
-    longitude = models.DecimalField(max_digits=9, decimal_places=6)
-    recorded_at = models.DateTimeField()  #snapshot készítés pillanatában
+    position = models.PointField(geography=True,srid=4326)
+    recorded_at = models.DateTimeField()
 
     class Meta:
         indexes = [

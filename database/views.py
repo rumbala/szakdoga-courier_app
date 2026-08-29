@@ -90,31 +90,45 @@ class CourierLoginWith2FAView(APIView):
 #----------------------------------------
 #-------------Courier position--------------
 #----------------------------------------
+from django.shortcuts import get_object_or_404
 from .service.courier_service import CourierPositionService
+from .models import Courier
 
 class CourierPositionView(APIView):
     permission_classes = [IsAuthenticated]
-    def get(self, request):
-        position = CourierPositionService.get(
-            request.user.courier
-        )
+
+    def get(self, request, courier_id):
+        courier = get_object_or_404(Courier, pk=courier_id)
+
+        if request.user.is_staff:
+            position = CourierPositionService.get_live_position_for_admin(courier)
+        else:
+            customer = getattr(request.user, "customer", None)
+            if not customer:
+                return Response({"detail": "Csak vásárló vagy admin kérdezheti le a pozíciót."}, status=403)
+            position = CourierPositionService.get_live_position_for_customer(
+                    customer=customer, courier=courier
+                )
+
+        if not position:
+            return Response(None, status=status.HTTP_200_OK)
 
         return Response(
             CourierPositionSerializer(position).data,
-            status=status.HTTP_200_OK
+            status=status.HTTP_200_OK,
         )
-    
+
     def post(self, request):
+        courier = getattr(request.user, "courier", None)
+        if not courier:
+            return Response({"detail": "Csak futár küldhet pozíciót."}, status=status.HTTP_403_FORBIDDEN)
+
         serializer = CourierPositionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        position = CourierPositionService.update(
-            courier=request.user.courier,
-            latitude=serializer.validated_data["latitude"],
+        CourierPositionService.update_live_position(
+            courier=courier,
             longitude=serializer.validated_data["longitude"],
+            latitude=serializer.validated_data["latitude"],
         )
-
-        return Response(
-            CourierPositionSerializer(position).data,
-            status=status.HTTP_200_OK
-        )
+        return Response(status=status.HTTP_202_ACCEPTED)
