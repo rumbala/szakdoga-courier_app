@@ -10,3 +10,6 @@ djangorestframework-simplejwt
 django-phonenumber-field
 phonenumbers
 Pillow #imageFieldhez
+drf-spectacular
+channels
+django-redis
