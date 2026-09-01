@@ -167,6 +167,10 @@ from rest_framework.permissions import IsAdminUser
 class AdminCourierStatusView(APIView):
     permission_classes = [IsAdminUser]
 
+    def get(self, request, courier_id):
+        courier = get_object_or_404(Courier, pk=courier_id)
+        return Response({"status": courier.status}, status=status.HTTP_200_OK)
+    
     def post(self, request, courier_id):
         courier = get_object_or_404(Courier, pk=courier_id)
 
