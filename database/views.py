@@ -18,7 +18,7 @@ def index(request):
     
 # init api_view 07.29
 from rest_framework.decorators import api_view
-from .serializers import CourierRegistrationSerializer
+from .serializers import AdminCourierStatusSerializer, CourierRegistrationSerializer, CourierStatusActionSerializer
 #----------------------------------------
 #------Courier registration--------------
 #----------------------------------------
@@ -91,8 +91,8 @@ class CourierLoginWith2FAView(APIView):
 #-------------Courier position--------------
 #----------------------------------------
 from django.shortcuts import get_object_or_404
-from .service.courier_service import CourierPositionService
-from .models import Courier
+from .service.courier_service import CourierPositionService, CourierStatusService
+from .models import Courier, CourierStatus
 
 class CourierPositionView(APIView):
     permission_classes = [IsAuthenticated]
@@ -132,3 +132,51 @@ class CourierPositionView(APIView):
             latitude=serializer.validated_data["latitude"],
         )
         return Response(status=status.HTTP_202_ACCEPTED)
+    
+#----------------------------------------
+#-------------Courier status-------------
+#----------------------------------------
+class CourierStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        courier = getattr(request.user, "courier", None)
+        if not courier:
+            return Response({"detail": "Csak futár kérdezheti le a saját státuszát."}, status=status.HTTP_403_FORBIDDEN)
+
+        return Response({"status": courier.status}, status=status.HTTP_200_OK)
+    
+    def post(self, request):
+        courier = getattr(request.user, "courier", None)
+        if not courier:
+            return Response({"detail": "Csak futár módosíthatja a saját státuszát."}, status=status.HTTP_403_FORBIDDEN)
+
+        serializer = CourierStatusActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        action = serializer.validated_data["action"]
+
+        if action == CourierStatus.AVAILABLE:
+            courier = CourierStatusService.set_online(courier)
+        elif action == CourierStatus.OFFLINE:
+            courier = CourierStatusService.set_offline(courier)
+
+        return Response({"status": courier.status}, status=status.HTTP_200_OK)
+
+from rest_framework.permissions import IsAdminUser
+
+class AdminCourierStatusView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def post(self, request, courier_id):
+        courier = get_object_or_404(Courier, pk=courier_id)
+
+        serializer = AdminCourierStatusSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        courier = CourierStatusService.admin_set_status(
+            courier=courier,
+            new_status=serializer.validated_data["status"],
+            #admin_user=request.user, TODO audit log miatt
+            reason=serializer.validated_data.get("reason"), # Opcionális, ezért get
+        )
+        return Response({"status": courier.status}, status=status.HTTP_200_OK)
