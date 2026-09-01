@@ -1,6 +1,8 @@
+import datetime
+
 from django.db import transaction
 
-from ..models import CourierPositionHistory, Task, TaskAssignment
+from ..models import Courier, CourierCity, CourierPositionHistory, CourierStatus, Task, TaskAssignment
 from rest_framework import serializers
 from django.core.cache import cache
 from django.utils import timezone
@@ -128,9 +130,6 @@ class CourierPositionService:
         throttle_key = f"position_history_throttle:{order.id}"
 
         # Buffer leválasztás, új snapshotok új listába kerülnek position_history_buffer
-
-       
-
         try:
             redis.rename(buffer_key, processing_key)
         except ResponseError:
@@ -169,4 +168,64 @@ class CourierPositionService:
         redis.delete(processing_key)
         redis.delete(throttle_key)
         
-        
+class CourierStatusService:
+
+    @staticmethod
+    def set_online(courier):
+        """Courier saját magát húzza elérhetőre - geofence-ellenőrzés"""
+        active_city_link = (
+            CourierCity.objects
+            .filter(courier=courier, is_active=True)
+            .select_related("city")
+            .first()
+        )
+        if not active_city_link:
+            raise serializers.ValidationError("Nincs kiválasztott aktív város.")
+
+        city = active_city_link.city
+        if not city.location:
+            raise serializers.ValidationError(
+                "A kiválasztott városhoz nincs geometriai határ rögzítve - forduljon az ügyfélszolgálathoz."
+            )
+
+        position = CourierPositionService.get_live_position(courier)
+        if not position:
+            raise serializers.ValidationError("Nincs elérhető pozícióadat - küldj be előbb GPS-koordinátát.")
+
+        if not CourierStatusService._is_within_city(position, city):
+            raise serializers.ValidationError("A jelenlegi pozíciód nem esik a kiválasztott város területére.")
+
+        courier.status = CourierStatus.AVAILABLE
+        courier.save(update_fields=["status"])
+        return courier
+
+    @staticmethod
+    def set_offline(courier):
+        courier.status = CourierStatus.OFFLINE
+        courier.save(update_fields=["status"])
+        return courier
+
+    @staticmethod
+    def admin_set_status(courier, new_status, admin_user, reason=None):
+        if new_status not in CourierStatus.values:
+            raise serializers.ValidationError("Érvénytelen státusz.")
+
+        courier.status = new_status
+        courier.save(update_fields=["status"])
+        # TODO: audit log
+        return courier
+
+    @staticmethod
+    def _is_within_city(position: dict, city) -> bool:
+        """Utolsó ismert pozíció időablak elenőrzés"""
+        updated_at = datetime.fromisoformat(position["updated_at"])
+
+        if timezone.now() - updated_at > datetime.timedelta(minutes=5):
+            return False
+        """Pontos geometriai ellenőrzés a City.location poligonon belül."""
+        courier_point = Point(
+            float(position["longitude"]),
+            float(position["latitude"]),
+            srid=4326,
+        )
+        return city.location.covers(courier_point)
