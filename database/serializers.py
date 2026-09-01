@@ -1,7 +1,7 @@
 from rest_framework import serializers #library - package
 from django.contrib.auth.models import User
 #from .models import Image #Maga az Image user
-from .models import Courier, City, CourierCity, CourierPosition
+from .models import Courier, City, CourierCity, CourierPosition, CourierStatus
 from .service.auth_service import CourierRegistrationService
 from phonenumber_field.serializerfields import PhoneNumberField
 #Miként alakuljanak a model-ek JSON formátumó objektummá
@@ -102,9 +102,20 @@ class CourierLoginWith2FASerializer(serializers.Serializer):
     otp_code = serializers.CharField(write_only=True, max_length=6, min_length=6)
 
 #----------------------------------------
-#-------------Courier position--------------
+#-------------Courier position-----------
 #----------------------------------------
 class CourierPositionSerializer(serializers.Serializer):
     latitude = serializers.DecimalField(max_digits=9,decimal_places=6)
     longitude = serializers.DecimalField(max_digits=9,decimal_places=6)
     updated_at = serializers.DateTimeField(read_only=True)
+
+#----------------------------------------
+#-------------Courier status-------------
+#----------------------------------------
+class CourierStatusActionSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["available", "offline"], write_only=True)
+
+
+class AdminCourierStatusSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=CourierStatus.values, write_only=True)
+    reason = serializers.CharField(required=False, allow_blank=True, write_only=True)
