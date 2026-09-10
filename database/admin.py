@@ -10,24 +10,32 @@ from django.contrib.gis.admin import GISModelAdmin
 from django.contrib.gis.forms.widgets import OSMWidget  # FONTOS IMPORT!
 class CustomOSMWidget(OSMWidget):
     map_srid = 4326  #SRID (WGS 84) koordináta rendszer
+GIS_WIDGET_KWARGS = {
+    'attrs': {
+        'default_lon': 18.2281,  # Pécs hosszúság
+        'default_lat': 46.0727,  # Pécs szélesség
+        'default_zoom': 12,      # Város szintű zoom
+        'point_zoom': 13,
+    }
+}
+
 @admin.register(City)
 class CityAdmin(GISModelAdmin):
     gis_widget = CustomOSMWidget
-    
-    gis_widget_kwargs = {
-        'attrs': {
-            'default_lon': 18.2281, #Pécs hosszúság
-            'default_lat': 46.0727, #Pécs szélesség
-            'default_zoom': 12,#Város szintű zoom
-            'point_zoom': 13,
-        }
-    }
-
+    gis_widget_kwargs = GIS_WIDGET_KWARGS
+@admin.register(Address)
+class AddressAdmin(GISModelAdmin):
+    gis_widget = CustomOSMWidget
+    gis_widget_kwargs = GIS_WIDGET_KWARGS
+@admin.register(Restaurant)
+class RestaurantAdmin(GISModelAdmin):
+    gis_widget = CustomOSMWidget
+    gis_widget_kwargs = GIS_WIDGET_KWARGS
 #
 User = get_user_model()
 ##
 models = [
-    Country, Region, Holiday, CountryHoliday, RegionHoliday, Address, TimeBonus, TimeBonusVehicle, DailyBonus, DailyBonusVehicle, ActivityLevelThreshold, ActivityStat, ActivityStatHistory, CityWeather, CityVehicle, Courier, CourierBillingAddress, CourierBillingAccount, Equipment, CourierPayment, CourierCity, Allergen, Ingredient, Product, ProductImage, Restaurant, OpeningTime, SpecialOpeningHours, ProductCategory, RestaurantProduct, RestaurantProductImage, RestaurantHolidays, Customer, CustomerBillingAddress, CustomerPaymentMethod, CustomerDeliveryAddress, Order, OrderItem, Task, TaskAssignment
+    Country, Region, Holiday, CountryHoliday, RegionHoliday, TimeBonus, TimeBonusVehicle, DailyBonus, DailyBonusVehicle, ActivityLevelThreshold, ActivityStat, ActivityStatHistory, CityWeather, CityVehicle, Courier, CourierBillingAddress, CourierBillingAccount, Equipment, CourierPayment, CourierCity, Allergen, Ingredient, Product, ProductImage, OpeningTime, SpecialOpeningHours, ProductCategory, RestaurantProduct, RestaurantProductImage, RestaurantHolidays, Customer, CustomerBillingAddress, CustomerPaymentMethod, CustomerDeliveryAddress, Order, OrderItem, Task, TaskAssignment
 #City
 ]
  
