@@ -1,0 +1,10 @@
+{% extends "courier_pwa/base.html" %}
+{% load static %}
+{% block title %}Belépés – Suhanópari Futár{% endblock %}
+{% block body_class %}shell-auth{% endblock %}
+{% block content %}
+{% comment %} Kijelentkezett shell: a képernyőket a JS-router (presentation/authApp.js) tölti a #screen elembe. {% endcomment %}
+<main id="screen" class="screen" data-shell="auth">
+  <div class="state state--loading"><div class="spinner" aria-hidden="true"></div></div>
+</main>
+{% endblock %}

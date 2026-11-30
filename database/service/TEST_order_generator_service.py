@@ -4,12 +4,12 @@ order_generator_service - kizárólag TEST környezetben.
 Rendeléseket generál, létező Customer/Restaurant/RestaurantProduct adatokból.
 """
 import random
+import time
 from collections import Counter
 from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
-
 from ..models import (
     Customer,
     CustomerDeliveryAddress,
@@ -18,7 +18,13 @@ from ..models import (
     RestaurantProduct,
     Order,
     OrderItem,
+    TaskAssignment,
 )
+
+from django.db.models import Count
+from ..models import City, Task
+from .task_service import TaskService, TaskAssignmentService
+
 
 TEST_BASE_FEE = Decimal("300.00")
 TEST_DELIVERY_FEE = Decimal("500.00")
@@ -28,7 +34,121 @@ TEST_CURRENCY = Order.Currency.HUF
 TEST_MIN_ITEMS = 1
 TEST_MAX_ITEMS = 7
 
+class OrderMonitoringService:
 
+    MIN_PICKUP_TASKS = 3
+    INTERVAL_SECONDS = 360
+
+    # Szerver memóriájában tárolt tesztadatok
+    collected_orders = {}
+    collected_tasks = {}
+
+    @staticmethod
+    def check_cities():
+
+        results = []
+
+        for city in City.objects.all():
+            # 1. CREATED rendelések lekérése városonként
+            new_orders = list(
+                Order.objects.filter(
+                    restaurant__address__city=city,
+                    status=Order.Status.CREATED,
+                ).select_related(
+                    "restaurant",
+                    "restaurant__address",
+                ).order_by("restaurant_submit_time")
+            )
+
+            missing_count = max(
+                0,
+                OrderMonitoringService.MIN_PICKUP_TASKS - len(new_orders),
+            )
+
+            print(f"[MONITOR] {city.name}: {len(new_orders)} CREATED rendelés.")
+            # 2. Hiányzó rendelések létrehozása
+            for _ in range(missing_count):
+
+                order = TestOrderService.create_order(city=city)
+                new_orders.append(order)
+
+                print(f"[MONITOR] Új rendelés létrehozva:#{order.pk} - {city.name}")
+
+            # 3. Rendelések tárolása memóriában
+            OrderMonitoringService.collected_orders[city.pk] = new_orders
+
+            # 4. Taskok ellenőrzése és pótlása
+            city_tasks = []
+
+            for order in new_orders:
+
+                tasks = Task.objects.filter(order=order)
+                
+                pickup_task = tasks.filter(
+                    task_type=Task.TaskType.PICKUP
+                ).first()
+
+                delivery_task = tasks.filter(
+                    task_type=Task.TaskType.DELIVERY
+                ).first()
+
+                if not pickup_task or not delivery_task:
+
+                    created_pickup, created_delivery = (
+                        TaskService.create_tasks_from_order(order)
+                    )
+
+                    pickup_task = pickup_task or created_pickup
+                    delivery_task = delivery_task or created_delivery
+
+                    print(
+                        f"[MONITOR] Taskok létrehozva: "
+                        f"Order #{order.pk}"
+                    )
+
+                # 5. Assignmentek ellenőrzése és pótlása
+                for task in (pickup_task,delivery_task):
+
+                    if not TaskAssignment.objects.filter(
+                        task=task,
+                        is_active=True,
+                    ).exists():
+
+                        TaskAssignmentService.create_assignement_for_task(
+                            task,
+                            order,
+                        )
+
+                city_tasks.extend([
+                    pickup_task,
+                    delivery_task,
+                ])
+
+            # 6. Taskok tárolása
+            OrderMonitoringService.collected_tasks[city.pk] = city_tasks
+
+            print(
+                f"[MONITOR] {city.name}: "
+                f"{len(new_orders)} rendelés, "
+                f"{len(city_tasks)} task a memóriában."
+            )
+
+        return OrderMonitoringService.collected_orders
+
+    @staticmethod
+    def run_forever():
+
+        print("[MONITOR] Elindult.")
+
+        try:
+            while True:
+                OrderMonitoringService.check_cities()
+                time.sleep(OrderMonitoringService.INTERVAL_SECONDS)
+
+        except KeyboardInterrupt:
+            print("[MONITOR] Leállítva.")
+
+    
 class TestOrderService:
 
     @staticmethod
@@ -70,18 +190,26 @@ class TestOrderService:
         return address_link
 
     @staticmethod
-    def _get_random_restaurant():
+    def _get_random_restaurant(city=None):
         """Csak olyan étterem, aminek van aktív terméke."""
+        filters = {
+            "products__is_active": True,
+        }
+
+        if city is not None:
+            filters["address__city"] = city
+
         restaurant = (
             Restaurant.objects
-            .filter(products__is_active=True)
+            .filter(**filters)
             .distinct()
             .order_by("?")
             .first()
         )
-
         if restaurant is None:
-            raise ValueError("Nincs aktív termékkel rendelkező étterem.")
+            raise ValueError(
+                f"Nincs aktív termékkel rendelkező étterem. Város: {city}"
+            )
 
         return restaurant
 
@@ -100,14 +228,14 @@ class TestOrderService:
 
     @staticmethod
     @transaction.atomic
-    def create_order(customer=None, restaurant=None):
+    def create_order(customer=None, restaurant=None, city="Pécs"):
         """Teszt-rendelés generálása. customer/restaurant opcionálisan megadható, egyébként random."""
         if customer is None:
             customer, delivery_link = TestOrderService._get_random_customer_with_address()
         else:
             delivery_link = TestOrderService._get_default_delivery_address(customer)
-
-        restaurant = restaurant or TestOrderService._get_random_restaurant()
+        # Alapértelmezett város: Pécs
+        restaurant = restaurant or TestOrderService._get_random_restaurant(city)
 
         billing_link = TestOrderService._get_default_billing_address(customer)
 
@@ -136,6 +264,7 @@ class TestOrderService:
         for product, quantity in product_quantities.items():
             unit_price = product.price
             total_price = unit_price * quantity
+
             tax = (total_price * TEST_TAX_RATE).quantize(Decimal("0.01"))
             order_items.append(OrderItem(
                 order=order,
@@ -158,5 +287,8 @@ class TestOrderService:
         order.total_price = food_price + TEST_BASE_FEE + TEST_DELIVERY_FEE + TEST_SERVICE_FEE
         order.min_to_ready = min_to_ready
         order.save(update_fields=["food_price", "total_price", "min_to_ready"])
-
+        print(f"City:{city} rendelése létrehozva {restaurant}-ban")
         return order
+
+if __name__ == "__main__":
+    OrderMonitoringService.run_forever()

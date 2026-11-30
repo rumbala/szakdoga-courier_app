@@ -85,37 +85,72 @@ class CourierLoginSerializer(serializers.Serializer): #Szimpla Serializer, csak 
     password = serializers.CharField(write_only=True)
     #fill inputs -> trigger_check -> select2famethod -> send mail/sms -> auth: send token
     
+class CourierLogoutSerializer(serializers.Serializer):
+    refresh = serializers.CharField()
+
 class CourierSelect2FASerializer(serializers.Serializer):
-    pre_auth_token = serializers.CharField(write_only=True)
+    #pre_auth_token = serializers.CharField(write_only=True)
     two_fa_type = serializers.ChoiceField(
         choices=["email", "sms"],
         write_only=True
     )
 
-    def validate_pre_auth_token(self, value):
-        if not CourierAuthService.is_valid_token_format(value): 
-            raise serializers.ValidationError("Érvénytelen token formátum.") 
-        return value
+    #def validate_pre_auth_token(self, value):
+    #    if not CourierAuthService.is_valid_token_format(value): 
+     #       raise serializers.ValidationError("Érvénytelen token formátum.") 
+    #    return value
 
 class CourierLoginWith2FASerializer(serializers.Serializer):
-    pre_auth_token = serializers.CharField(write_only=True)
+    #pre_auth_token = serializers.CharField(write_only=True)
     otp_code = serializers.CharField(write_only=True, max_length=6, min_length=6)
 
 #----------------------------------------
 #-------------Courier position-----------
 #----------------------------------------
-class CourierPositionSerializer(serializers.Serializer):
-    latitude = serializers.DecimalField(max_digits=9,decimal_places=6)
-    longitude = serializers.DecimalField(max_digits=9,decimal_places=6)
-    updated_at = serializers.DateTimeField(read_only=True)
+class CourierPositionSerializer(serializers.Serializer): #0-longitute 1-latitude
+    location = serializers.DictField()
+    accuracy = serializers.FloatField(required=False)
+    recorded_at = serializers.DateTimeField()
+
+    def validate_location(self, value):
+        if value.get("type") != "Point":
+            raise serializers.ValidationError("Only Point geometry is supported.")
+
+        coordinates = value.get("coordinates")
+
+        if not isinstance(coordinates, list) or len(coordinates) != 2:
+            raise serializers.ValidationError("Coordinates must contain longitude and latitude")
+
+        longitude, latitude = coordinates
+
+        if not (-180 <= longitude <= 180):
+            raise serializers.ValidationError("Invalid longitude")
+
+        if not (-90 <= latitude <= 90):
+            raise serializers.ValidationError("Invalid latitude")
+
+        return value
 
 #----------------------------------------
 #-------------Courier status-------------
 #----------------------------------------
-class CourierStatusActionSerializer(serializers.Serializer):
+class CourierStatusSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=["available", "offline"], write_only=True)
 
 
 class AdminCourierStatusSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=CourierStatus.values, write_only=True)
     reason = serializers.CharField(required=False, allow_blank=True, write_only=True)
+
+class CourierStatusActionSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(
+        choices=[
+            CourierStatus.AVAILABLE,
+            CourierStatus.OFFLINE,
+        ]
+    )
+#----------------------------------------
+#-------------Courier profile-------------
+#----------------------------------------
+class CourierProfileSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["available", "offline"], write_only=True)

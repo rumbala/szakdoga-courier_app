@@ -18,7 +18,7 @@ def index(request):
     
 # init api_view 07.29
 from rest_framework.decorators import api_view
-from .serializers import AdminCourierStatusSerializer, CourierRegistrationSerializer, CourierStatusActionSerializer
+from .serializers import AdminCourierStatusSerializer, CourierLogoutSerializer, CourierRegistrationSerializer, CourierStatusActionSerializer
 #----------------------------------------
 #------Courier registration--------------
 #----------------------------------------
@@ -40,11 +40,13 @@ from .service.auth_service import CourierAuthService
 #----------------------------------------
 from .service.permission_service import HasValidPreAuthToken 
 class CourierRegistrationView(generics.CreateAPIView):
-    serializer_class = CourierRegistrationSerializer
+    
     permission_classes = [AllowAny]
+    serializer_class = CourierRegistrationSerializer
     #nincs szükség perform_create felülírásra, serializer.create() már a service-t hívja
 
 class CourierLoginView(APIView):
+    authentication_classes = [] 
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -56,23 +58,51 @@ class CourierLoginView(APIView):
             password=serializer.validated_data["password"],
         )
         return Response(result, status=status.HTTP_200_OK)
+#--------------------
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.exceptions import TokenError
+class CourierLogoutView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = CourierLogoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            CourierAuthService.logout(
+                user=request.user,
+                refresh_token=serializer.validated_data["refresh"]
+            )
+
+            return Response(
+                {"detail": "Sikeres kijelentkezés."},
+                status=status.HTTP_200_OK
+            )
+
+        except TokenError:
+            return Response(
+                {"detail": "Invalid or expired refresh token."},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
 
 
 class CourierSelect2FAView(APIView):
+    authentication_classes = [] 
     permission_classes = [HasValidPreAuthToken]
 
     def post(self, request):
         serializer = CourierSelect2FASerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        CourierAuthService.send_and_cache_otp(
-            pre_auth_token=serializer.validated_data["pre_auth_token"],
+        otp=CourierAuthService.send_and_cache_otp(
+            pre_auth_token=request.pre_auth_token,
             two_fa_type=serializer.validated_data["two_fa_type"],
         )
-        return Response({"status": "OTP elküldve."}, status=status.HTTP_200_OK)
+        return Response({"status": "OTP elküldve.", "otp": otp}, status=status.HTTP_200_OK)
 
 
 class CourierLoginWith2FAView(APIView):
+    authentication_classes = [] 
     permission_classes = [HasValidPreAuthToken]
 
     def post(self, request):
@@ -80,13 +110,10 @@ class CourierLoginWith2FAView(APIView):
         serializer.is_valid(raise_exception=True)
 
         tokens = CourierAuthService.verify_otp_and_generate_jwt(
-            pre_auth_token=serializer.validated_data["pre_auth_token"],
+            pre_auth_token=request.pre_auth_token,
             user_code=serializer.validated_data["otp_code"],
         )
         return Response(tokens, status=status.HTTP_200_OK)
-#amit megjeleniteni akarunk azt is .model és a serializer hozzá https://www.youtube.com/watch?v=NoLF7Dlu5mc
-#https://www.reddit.com/r/django/comments/s54925/is_there_an_easy_way_to_create_rest_apis_for_an/
-
 #----------------------------------------
 #-------------Courier position--------------
 #----------------------------------------
@@ -96,8 +123,7 @@ from .models import Courier, CourierStatus
 
 class CourierPositionView(APIView):
     permission_classes = [IsAuthenticated]
-
-    def get(self, request, courier_id):
+    def get(self, request, courier_id): 
         courier = get_object_or_404(Courier, pk=courier_id)
 
         if request.user.is_staff:
@@ -126,33 +152,66 @@ class CourierPositionView(APIView):
         serializer = CourierPositionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
+        coordinates = serializer.validated_data["location"]["coordinates"]
+
+        longitude, latitude = coordinates
         CourierPositionService.update_live_position(
             courier=courier,
-            longitude=serializer.validated_data["longitude"],
-            latitude=serializer.validated_data["latitude"],
+            longitude=longitude,
+            latitude=latitude,
+            timestamp=serializer.validated_data["recorded_at"]
         )
         return Response(status=status.HTTP_202_ACCEPTED)
+
+from .service.courier_service import CourierDeliveryAreasService,CourierZonesService
+
+class CourierDeliveryAreasView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        courier = getattr(request.user, "courier", None)
+        if courier is None:
+            return Response({"detail": "Csak futár kérheti le a szállítási zónát."}, status=status.HTTP_403_FORBIDDEN)
+
+        data = CourierDeliveryAreasService.get_delivery_areas(courier)
+
+        return Response(data, status=status.HTTP_200_OK)
     
+class CourierZoneView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        courier = getattr(request.user, "courier", None)
+        if courier is None:
+            return Response({"detail": "Csak futár kérheti le a szállítási zóna térképét."}, status=status.HTTP_403_FORBIDDEN)
+
+        data = CourierZonesService.get_zones(courier)
+
+        return Response({"zones": data}, status=status.HTTP_200_OK)      
 #----------------------------------------
 #-------------Courier status-------------
 #----------------------------------------
 class CourierStatusView(APIView):
     permission_classes = [IsAuthenticated]
+    #permission_classes = [IsAuthenticated]
+    #authentication_classes = [] 
+    #permission_classes = [HasValidPreAuthToken]
 
     def get(self, request):
         courier = getattr(request.user, "courier", None)
-        if not courier:
+        if courier is None:
             return Response({"detail": "Csak futár kérdezheti le a saját státuszát."}, status=status.HTTP_403_FORBIDDEN)
 
         return Response({"status": courier.status}, status=status.HTTP_200_OK)
     
-    def post(self, request):
+    def patch(self, request):
         courier = getattr(request.user, "courier", None)
-        if not courier:
+        if courier is None:
             return Response({"detail": "Csak futár módosíthatja a saját státuszát."}, status=status.HTTP_403_FORBIDDEN)
 
         serializer = CourierStatusActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
         action = serializer.validated_data["action"]
 
         if action == CourierStatus.AVAILABLE:
@@ -184,3 +243,38 @@ class AdminCourierStatusView(APIView):
             reason=serializer.validated_data.get("reason"), # Opcionális, ezért get
         )
         return Response({"status": courier.status}, status=status.HTTP_200_OK)
+#----------------------------------------
+#-------------Courier profile-------------
+#----------------------------------------
+from .service.courier_service import CourierProfileService
+
+class CourierProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        courier = getattr(request.user, "courier", None)
+        if not courier:
+            return Response({"detail": "Missing Courier object."}, status=status.HTTP_403_FORBIDDEN)
+
+        profile = CourierProfileService.get_profile(courier)
+
+        return Response(profile, status=status.HTTP_200_OK)
+
+#----------------------------------------
+#-------------Task related---------------
+#----------------------------------------
+class CourierPushSubscribeView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        courier = getattr(request.user, "courier", None)
+        if not courier:
+                    return Response({"detail": "Missing Courier object."}, status=status.HTTP_403_FORBIDDEN)
+
+class CourierTaskOfferedView(APIView):
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        courier = getattr(request.user, "courier", None)
+        if not courier:
+            return Response({"detail": "Missing Courier object."}, status=status.HTTP_403_FORBIDDEN)

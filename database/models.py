@@ -24,7 +24,7 @@ class Country(models.Model):
 class Region(models.Model):
     country = models.ForeignKey(Country, on_delete=models.PROTECT, related_name='regions')
     name = models.CharField(max_length=100)
-    code = models.CharField(max_length=10, blank=True)
+    code = models.CharField(max_length=10, blank=True, null=True)
     def __str__(self):
         return f"{self.name} ({self.country.code})"
     
@@ -79,20 +79,17 @@ class City(models.Model):
         return f"{self.name} ({self.country.code})" 
 
 class Address(models.Model):
-    country = models.ForeignKey(Country, on_delete=models.SET_NULL, null=True)
-    city = models.ForeignKey(City, on_delete=models.SET_NULL, null=True)
+    city = models.ForeignKey(City, on_delete=models.SET_NULL,related_name="addresses", null=True)
 
     postal_code = models.CharField(max_length=20)
     street = models.CharField(max_length=255)
     house_number = models.CharField(max_length=10)
-    doorbell = models.CharField(max_length=10)
+    doorbell = models.CharField(max_length=10,null=True, blank=True)
 
     floor_number = models.IntegerField(null=True, blank=True)
     door_number = models.CharField(max_length=10, blank=True)
 
-    county = models.CharField(max_length=100, blank=True)
-
-    gps_location = models.PointField(srid=4326, null=True, blank=True)
+    gps_location = models.PointField(srid=4326,spatial_index=True, null=True, blank=True)
 
     def __str__(self):
         return f"{self.street} {self.house_number}, {self.city}"
@@ -257,11 +254,12 @@ class Courier(models.Model):
         ('busy', 'Busy'),
         ('offline', 'Offline')
     ]
-    user = models.OneToOneField(User, on_delete=models.CASCADE)#Courier modellt is törli
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="courier")
     phone_number = PhoneNumberField(region=None)
     cities = models.ManyToManyField(City, through='CourierCity')
     vehicle_type = models.CharField(max_length=20,choices=VehicleType.choices, default=VehicleType.CAR)
     status = models.CharField(max_length=20, choices=CourierStatus.choices, default=CourierStatus.OFFLINE)
+    #TODO is_online = /last activity
     def __str__(self):
         return self.user.username
     
@@ -277,12 +275,13 @@ class CourierPositionHistory(models.Model):
     snapshot_id = models.UUIDField(default=uuid.uuid4,unique=True,editable=False)
     courier = models.ForeignKey(Courier, on_delete=models.CASCADE, related_name="position_history")
     order = models.ForeignKey("Order", on_delete=models.CASCADE, related_name="position_history")
-    position = models.PointField(geography=True,srid=4326)
+    position = models.PointField(srid=4326,spatial_index=True,null=True, blank=True)
     recorded_at = models.DateTimeField()
 
     class Meta:
         indexes = [
             models.Index(fields=["order", "recorded_at"]),
+            models.Index(fields=["courier", "recorded_at"]),
         ]
 class CourierBillingAddress(models.Model):
     courier = models.ForeignKey(Courier,on_delete=models.CASCADE,related_name='billing_addresses')
@@ -338,8 +337,7 @@ class Equipment(models.Model):
     production_date = models.DateField()
     release_date = models.DateField()
     return_date = models.DateField(null=True, blank=True)
-    def __str__(self):
-        return f"{self.courier.username} felszerelése"
+   
 
 class CourierPayment(models.Model):
     courier = models.ForeignKey(Courier, on_delete=models.SET_NULL, null=True)
@@ -382,16 +380,16 @@ class Allergen(models.Model):# Ingredients-ből lesz származtatva
 
 class Ingredient(models.Model): 
     name = models.CharField(max_length=100, unique=True)
-    allergens = models.ManyToManyField(Allergen, related_name='ingredients')
+    allergens = models.ManyToManyField(Allergen, related_name='ingredients', blank=True)
     def __str__(self):
         return self.name
 
-class Product(models.Model): #TODO érdemes-e unique-á tenni name alapján?
+class Product(models.Model):
     name = models.CharField(max_length=200)
-    description = models.TextField(blank=True)
-    weight_grams = models.PositiveIntegerField()
+    description = models.TextField(blank=True)#általános termékinformáció
     is_global = models.BooleanField(default=False)
-    ingredients = models.ManyToManyField(Ingredient, related_name='products')
+    #általános összetevők
+    ingredients = models.ManyToManyField(Ingredient, related_name='products', blank=True)
     class Meta:
         constraints = [
             models.UniqueConstraint(
@@ -433,9 +431,9 @@ class Restaurant(models.Model):
     address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True)
     phone_number = PhoneNumberField(region=None)
     comment = models.TextField(blank=True)
-    location = models.PointField(srid=4326, null=True, blank=True)
-
-    city = models.ForeignKey(City, on_delete=models.PROTECT, null=True, related_name='restaurants')
+        ## Removed -- Address contains this two information.
+    #location = models.PointField(srid=4326,spatial_index=True, null=False, blank=True)
+    #city = models.ForeignKey(City, on_delete=models.PROTECT, null=True, related_name='restaurants')
 
     class Meta:
         unique_together = ('name', 'address')
@@ -484,9 +482,10 @@ class RestaurantProduct(models.Model):
     product = models.ForeignKey(Product,on_delete=models.CASCADE,related_name='restaurant_products')
     category = models.ManyToManyField(ProductCategory)
     price = models.DecimalField(max_digits=8, decimal_places=2)
+    weight_grams = models.PositiveIntegerField(default=0)
     creation_date = models.DateField(auto_now_add=True)
     preparation_time_minutes = models.PositiveIntegerField()
-
+    ingredients = models.ManyToManyField(Ingredient,related_name='restaurant_products',blank=True)
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -703,6 +702,14 @@ class Task(models.Model):
         return f"Task #{self.id} - {self.task_type} - {self.status}"
 
 class TaskAssignment(models.Model):
+    class Status(models.TextChoices):
+        OFFERED = "OFFERED", "Offered"
+        ACCEPTED = "ACCEPTED", "Accepted"
+        ACTIVE = "ACTIVE", "Active"
+        COMPLETED = "COMPLETED", "Completed"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OFFERED)
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="assignments")
     courier = models.ForeignKey(Courier, on_delete=models.SET_NULL, null=True,related_name="task_assignments")
     assigned_at = models.DateTimeField(null=True, blank=True)
@@ -713,8 +720,8 @@ class TaskAssignment(models.Model):
     tip = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     bonus = models.DecimalField(max_digits=10, decimal_places=2, default=0)
 
-    snapshot_json = JSONField(null=True, blank=True)
-
+    matching_snapshot = JSONField(null=True, blank=True)# Döntési snapshot: Miért ezt a futárt választotta az algoritmus?
+    route_sequence = models.PositiveIntegerField(null=True, blank=True) # Feladatvégzési sorrend
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -725,6 +732,11 @@ class TaskAssignment(models.Model):
                 fields=['task'],
                 condition=models.Q(is_active=True),
                 name='unique_active_assignment_per_task'
+            ),
+            models.UniqueConstraint(
+                fields=['courier', 'route_sequence'],
+                condition=models.Q(is_active=True),
+                name='unique_active_assignment_root_sequence_per_courier',
             )
         ]
     def __str__(self):

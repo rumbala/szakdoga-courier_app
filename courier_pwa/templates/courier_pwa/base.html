@@ -1,0 +1,31 @@
+{% load static %}<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}Suhanópari Futár{% endblock %}</title>
+  <meta name="theme-color" content="#f52828">
+  <meta name="description" content="Suhanópari futáralkalmazás">
+  <link rel="manifest" href="{% url 'courier_pwa:manifest' %}">
+  <link rel="icon" href="{% static 'courier_pwa/icons/icon.svg' %}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{% static 'courier_pwa/icons/icon-180.png' %}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Futár">
+  <link rel="stylesheet" href="{% static 'courier_pwa/css/tokens.css' %}">
+  <link rel="stylesheet" href="{% static 'courier_pwa/css/base.css' %}">
+  <link rel="stylesheet" href="{% static 'courier_pwa/css/components.css' %}">
+  <link rel="stylesheet" href="{% static 'courier_pwa/css/screens.css' %}">
+  {# A téma beállítása renderelés előtt, hogy ne villanjon fel a világos téma #}
+  <script src="{% static 'courier_pwa/js/theme-init.js' %}"></script>
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <noscript><p class="noscript">Az alkalmazás működéséhez JavaScript szükséges.</p></noscript>
+  <div id="banner-root" class="banner-root" role="status" aria-live="polite"></div>
+  {% block content %}{% endblock %}
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <script type="module" src="{% static 'courier_pwa/js/main.js' %}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

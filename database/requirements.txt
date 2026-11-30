@@ -1,15 +1,18 @@
-django
-djangorestframework
-django-phonenumber-field[phonenumbers]
-psycopg2               # PostgreSQL kapcsolat
-Pillow                 # képfeltöltéshez (ImageField)
-djangorestframework-simplejwt  # JWT auth
-GDAL
-psycopg2
-djangorestframework-simplejwt
-django-phonenumber-field
-phonenumbers
-Pillow #imageFieldhez
-drf-spectacular
-channels
-django-redis
+Django==6.0.6
+channels==4.3.2
+djangorestframework==3.17.1
+djangorestframework-simplejwt==5.5.1
+django-filter==26.1
+django-phonenumber-field==8.4.0
+django-redis==7.0.0
+drf-spectacular==0.30.0
+
+psycopg2-binary==2.9.12
+Pillow==12.3.0
+phonenumbers==9.0.36
+python-decouple==3.8
+redis==8.1.0
+requests==2.34.2
+beautifulsoup4==4.15.0
+PyYAML==6.0.3
+pywebpush==2.5.0

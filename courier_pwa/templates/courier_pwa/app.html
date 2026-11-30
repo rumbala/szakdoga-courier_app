@@ -1,0 +1,22 @@
+{% extends "courier_pwa/base.html" %}
+{% load static %}
+{% block title %}Futár – Suhanópari{% endblock %}
+{% block body_class %}shell-app{% endblock %}
+{% block head_extra %}
+<meta name="vapid-public-key" content="{{ vapid_public_key }}">
+<link rel="stylesheet" href="{% static 'courier_pwa/vendor/leaflet/leaflet.css' %}">
+<link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin>
+{% endblock %}
+{% block content %}
+{% comment %}
+  Bejelentkezett shell. A #map-layer (Leaflet) tartósan él a háttérben; a #screen tartalmát a
+  hash-router cseréli (presentation/courierApp.js). Panel-képernyőkön a térkép rejtve van, de nem szűnik meg.
+{% endcomment %}
+<div id="map-layer" class="map-layer" aria-label="Térkép"></div>
+<main id="screen" class="screen screen--map" data-shell="app">
+  <div class="state state--loading"><div class="spinner" aria-hidden="true"></div></div>
+</main>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'courier_pwa/vendor/leaflet/leaflet.js' %}"></script>
+{% endblock %}

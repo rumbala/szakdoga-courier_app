@@ -4,6 +4,7 @@ __pycache__/
 *__init__*
 .env
 venv/
+.gitignore
 
 courier/settings.py
 # Django stuff
@@ -15,3 +16,7 @@ staticfiles/
 .vscode/
 
 models.txt
+backup_1127
+courier_backup.backup
+private_key.pem
+*postman

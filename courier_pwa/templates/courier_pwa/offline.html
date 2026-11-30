@@ -1,0 +1,13 @@
+{% extends "courier_pwa/base.html" %}
+{% load static %}
+{% block title %}Nincs kapcsolat – Suhanópari Futár{% endblock %}
+{% block body_class %}shell-auth{% endblock %}
+{% block content %}
+<main class="screen" data-shell="offline">
+  <section class="state state--error">
+    <h1>Nincs internetkapcsolat</h1>
+    <p>Ez az oldal nem érhető el kapcsolat nélkül. Ellenőrizd a hálózatot, majd próbáld újra.</p>
+    <button type="button" class="btn btn--primary" onclick="location.reload()">Újrapróbálás</button>
+  </section>
+</main>
+{% endblock %}

@@ -34,7 +34,8 @@ class CourierRegistrationService:
             is_active=False
         )
         return courier
-    
+from rest_framework_simplejwt.exceptions import TokenError  
+from ..models import CourierStatus
 class CourierAuthService:
     @staticmethod
     def login_start(username, password):
@@ -54,9 +55,23 @@ class CourierAuthService:
 
         pre_auth_token = CourierAuthService.initiate_pre_auth(user)
         twofa_methods = CourierAuthService.get_available_2fa_methods(user)
-
         return {"pre_auth_token": pre_auth_token, **twofa_methods}
-    
+
+    @staticmethod
+    def logout(user, refresh_token):
+        token = RefreshToken(refresh_token)
+
+        if str(token["user_id"]) != str(user.id):
+            raise TokenError("Invalid refresh token.")
+
+        token.blacklist()
+
+        courier = getattr(user, "courier", None)
+
+        if courier:
+            courier.status = CourierStatus.OFFLINE
+            courier.save(update_fields=["status"])
+
     @staticmethod
     def is_valid_token_format(value): 
         try: 
@@ -82,15 +97,15 @@ class CourierAuthService:
     @staticmethod
     def get_available_2fa_methods(user) -> dict:
         """Visszaadja az elérhető 2FA módokat maszkolt adatokkal."""
-        response_data = {"available_methods": []}
+        response_data = {"twofa_methods": []}
         courier = getattr(user, "courier", None)
 
         if user.email:
-            response_data["available_methods"].append("email")
+            response_data["twofa_methods"].append("email")
             response_data["masked_email"] = SecurityUtilService.mask_email(user.email)
 
         if courier and courier.phone_number:
-            response_data["available_methods"].append("sms")
+            response_data["twofa_methods"].append("sms")
             response_data["masked_phone"] = SecurityUtilService.mask_phone(courier.phone_number)
 
         return response_data
@@ -98,6 +113,7 @@ class CourierAuthService:
     @staticmethod
     def send_and_cache_otp(pre_auth_token: str, two_fa_type: str) -> None:
         """Generálja, cache-eli és kiküldi az OTP kódot"""
+        print(f"választott method:{two_fa_type} - token: {pre_auth_token}")
         cache_key = f"pre_auth_{pre_auth_token}"
         cache_data = cache.get(cache_key)
 
@@ -108,7 +124,8 @@ class CourierAuthService:
             user = User.objects.get(pk=cache_data.get("user_id"))
         except User.DoesNotExist:
             raise serializers.ValidationError("A felhasználó nem található.")
-
+        for field in user._meta.get_fields():
+            print(f"Mező neve: {field.name},Típusa: {type(field).__name__}, Kapcsolat: {field.is_relation}" )
         #Courier
         try:
             courier = user.courier
@@ -122,12 +139,13 @@ class CourierAuthService:
             email = user.email
             if not email:
                 raise serializers.ValidationError("A felhasználónak nincs e-mail címe!")
-            send_mail(
+            """send_mail(
                 subject="2FA kód",
                 message=f"A belépési kódod: {otp_code}",
                 from_email=None,
                 recipient_list=[email],
-            )
+            )"""
+            print(otp_code)
         elif two_fa_type == 'sms':
             phone_number = courier.phone_number
             if not phone_number:
@@ -141,6 +159,7 @@ class CourierAuthService:
         # Cache frissítése, 5perc
         cache_data["otp_code"] = otp_code
         cache.set(cache_key, cache_data, timeout=300)
+        return otp_code
 
     @staticmethod
     def verify_otp_and_generate_jwt(pre_auth_token: str, user_code: str) -> dict:
@@ -150,7 +169,7 @@ class CourierAuthService:
 
         if not cache_data or not cache_data.get("otp_code"):
             raise serializers.ValidationError("Lejárt vagy érvénytelen munkamenet!")
-
+        #todo secrets.compare használata biztonsági funkció lehet
         if cache_data.get("otp_code") != user_code:
             raise serializers.ValidationError("A megadott biztonsági kód hibás!")
 

@@ -1,4 +1,4 @@
-import datetime
+from datetime import datetime, timedelta
 
 from django.db import transaction
 
@@ -38,9 +38,9 @@ class CourierPositionService:
         orders = {a.task.order_id: a.task.order for a in assignments}
         return list(orders.values())
 
-    # ---------- ÉLŐ POZÍCIÓ (Redis) ----------
-    @staticmethod
-    def update_live_position(courier, latitude, longitude, order=None):
+    # ---------- ÉLŐ POZÍCIÓ ----------
+    @staticmethod  #TODO a 3 másodpercenkénti folyamatos order lekérést optimalizálni pl: Redist listába
+    def update_live_position(courier, latitude, longitude, timestamp, order=None):
         """Courier POST-keep-alive kérésekből érkező pozíció-frissítés ide fut be."""
         timestamp = timezone.now()
 
@@ -172,7 +172,7 @@ class CourierStatusService:
 
     @staticmethod
     def set_online(courier):
-        """Courier saját magát húzza elérhetőre - geofence-ellenőrzés"""
+        """Courier saját magát húzza elérhetőre - geofence-ellenőrzés TODO"""
         active_city_link = (
             CourierCity.objects
             .filter(courier=courier, is_active=True)
@@ -183,18 +183,20 @@ class CourierStatusService:
             raise serializers.ValidationError("Nincs kiválasztott aktív város.")
 
         city = active_city_link.city
+        
         if not city.location:
             raise serializers.ValidationError(
                 "A kiválasztott városhoz nincs geometriai határ rögzítve - forduljon az ügyfélszolgálathoz."
             )
 
         position = CourierPositionService.get_live_position(courier)
+        print(f"futár pozíciója {position}")
         if not position:
             raise serializers.ValidationError("Nincs elérhető pozícióadat - küldj be előbb GPS-koordinátát.")
 
         if not CourierStatusService._is_within_city(position, city):
             raise serializers.ValidationError("A jelenlegi pozíciód nem esik a kiválasztott város területére.")
-
+        print(f"{courier.user.get_full_name()} - állapota változott: AVAILABLE in {city.name}")
         courier.status = CourierStatus.AVAILABLE
         courier.save(update_fields=["status"])
         return courier
@@ -220,12 +222,159 @@ class CourierStatusService:
         """Utolsó ismert pozíció időablak elenőrzés"""
         updated_at = datetime.fromisoformat(position["updated_at"])
 
-        if timezone.now() - updated_at > datetime.timedelta(minutes=5):
+        if timezone.now() - updated_at > timedelta(minutes=5):
             return False
         """Pontos geometriai ellenőrzés a City.location poligonon belül."""
+        print("cover check")
         courier_point = Point(
             float(position["longitude"]),
             float(position["latitude"]),
             srid=4326,
         )
+        print("SRID city:", city.location.srid)
+        print("SRID courier:", courier_point.srid)
+
+        print("Contains:", city.location.contains(courier_point))
+        print("Covers:", city.location.covers(courier_point))
+        print("Intersects:", city.location.intersects(courier_point))
         return city.location.covers(courier_point)
+
+class CourierProfileService:
+    @staticmethod
+    def get_profile(courier):
+        user = courier.user
+        for field in courier._meta.get_fields():
+            print(field.name, field.__class__.__name__)
+        print(user.get_full_name())
+        print(courier.status == CourierStatus.AVAILABLE)
+        return {
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "email": user.email,
+            "phone": str(courier.phone_number),
+            "equipment": [
+                {
+                    "name": item.name,
+                    "size": item.size,
+                    "deposit_value": item.price,
+                    "deduction_date": item.production_date,
+                    "handover_date": item.release_date,
+                }
+                for item in courier.equipments.all()
+            ],
+            "online": courier.status == CourierStatus.AVAILABLE,
+        }
+    
+class CourierDeliveryAreasService:
+# A futár saját városait a CourierCity kapcsolótáblából kérjük le.
+    # A CourierCity.is_active értéke határozza meg az active és egyelőre a selected mezőt is.
+    # A bónuszokat a rendszer az aktuális dátum és idő alapján számolja.
+    # A futár Courier.vehicle_type értéke alapján szűrjük a bónuszokat.
+    # Ha mindkét bónusz érvényes, alapértelmezés szerint a DailyBonus élvez elsőbbséget. A heti bónusz csak akkor írja felül, ha ezt külön engedélyezzük.
+    # Az occupancy jelenleg null, mert a meglévő modelljeidből nem számítható ki.
+    @staticmethod
+    def get_delivery_areas(courier):
+        current_datetime = timezone.localtime()
+        current_date = current_datetime.date()
+        current_time = current_datetime.time()
+        weekday = current_datetime.isoweekday()
+
+        courier_cities = (
+            CourierCity.objects
+            .filter(courier=courier, city__isnull=False)
+            .select_related("city")
+            .prefetch_related(
+                "city__time_bonuses__vehicle_rules",
+                "city__daily_bonuses__vehicle_rules",
+            )
+        )
+
+        areas = []
+
+        for courier_city in courier_cities:
+            city = courier_city.city
+
+            bonus = None
+
+            # Konkrét dátumhoz tartozó bónusz keresése
+            daily_bonus = city.daily_bonuses.filter(
+                date=current_date,
+                start_time__lte=current_time,
+                end_time__gt=current_time,
+            )
+
+            # Heti ismétlődésű bónusz keresése
+            time_bonus = city.time_bonuses.filter(
+                weekday=weekday,
+                start_time__lte=current_time,
+                end_time__gt=current_time,
+            )
+
+            # DailyBonus előnyt élvez a demóban
+            for item in daily_bonus:
+                if item.vehicle_rules.filter(
+                    vehicle_type=courier.vehicle_type
+                ).exists():
+                    bonus = item
+                    break
+
+            if bonus is None:
+                for item in time_bonus:
+                    if item.vehicle_rules.filter(
+                        vehicle_type=courier.vehicle_type
+                    ).exists():
+                        bonus = item
+                        break
+
+            areas.append({
+                "id": city.id,
+                "name": city.name,
+                "active": courier_city.is_active,
+                "selected": courier_city.is_active,
+                "occupancy": "low", #TODO elfoglaltsági szint számolás
+                "bonus_until": bonus.end_time.strftime("%H:%M") if bonus else None,
+                "bonus_label": (
+                    f"{bonus.bonus_value} – {bonus.get_bonus_type_display()}"
+                    if bonus else None
+                ),
+                "vehicle_type": courier.vehicle_type,
+            })
+
+        return {
+            "results": areas
+        }
+
+class CourierZonesService:
+
+    @staticmethod
+    def get_zones(courier):
+        courier_city = (
+            CourierCity.objects
+            .filter(
+                courier=courier,
+                is_active=True,
+                city__isnull=False,
+                city__location__isnull=False,
+            )
+            .select_related("city")
+            .first()
+        )
+
+        if courier_city is None:
+            return None
+
+        city = courier_city.city
+
+        return {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "geometry": json.loads(city.location.geojson),
+                    "properties": {
+                        "id": city.id,
+                        "name": city.name,
+                    },
+                }
+            ],
+        }
