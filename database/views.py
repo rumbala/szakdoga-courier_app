@@ -74,13 +74,7 @@ class CourierLoginView(APIView):
             username=serializer.validated_data["username"],
             password=serializer.validated_data["password"],
         )
-        # Tesztelés végett
-        courier = Courier.objects.filter(
-            user__username=serializer.validated_data["username"]
-        ).first()
 
-        if courier:
-            TaskAssignmentService.close_courier_active_tasks(courier)
         return Response(result, status=status.HTTP_200_OK)
 #--------------------
 from rest_framework_simplejwt.tokens import RefreshToken

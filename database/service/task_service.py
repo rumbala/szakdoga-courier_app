@@ -378,7 +378,7 @@ class TaskAssignmentService:
                 task=task,
                 is_active=True,
                 defaults={
-                    "status": TaskAssignment.Status.ACTIVE,
+                    "status": TaskAssignment.Status.CREATED,
                     "assignment_fee": TEST_ASSIGNMENT_FEE,
                 },
             )
@@ -516,36 +516,4 @@ class TaskAssignmentService:
         # TODO: audit log (reason), ha lesz hozzá infrastruktúra
         return assignment
 
-    @staticmethod
-    @transaction.atomic
-    def close_courier_active_tasks(courier) -> int:
-
-        active_assignments = TaskAssignment.objects.filter(
-            courier=courier,
-            status__in=[
-                TaskAssignment.Status.ACCEPTED,
-                TaskAssignment.Status.ACTIVE,
-            ],
-            is_active=True,
-        )
-
-        task_ids = list(
-            active_assignments.values_list("task_id", flat=True)
-        )
-
-        active_assignments.update(
-            status=TaskAssignment.Status.CANCELLED,
-            is_active=False,
-            completed_at=timezone.now(),
-        )
-
-        Task.objects.filter(
-            id__in=task_ids,
-            status__in=[
-                Task.Status.ACCEPTED,
-                Task.Status.IN_PROGRESS,
-            ],
-        ).update(
-            status=Task.Status.CANCELLED,
-            actual_completed_at=timezone.now(),
-        )
+    

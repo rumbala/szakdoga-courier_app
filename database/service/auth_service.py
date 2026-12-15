@@ -2,9 +2,11 @@ from datetime import date
 import uuid
 import random
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from ..models import City, Courier, Equipment, Restaurant, RestaurantProduct
+
+from ..models import City, Courier, Equipment, Restaurant, RestaurantProduct, Task, TaskAssignment
 from django.core.mail import send_mail
 from database.service.sms_service import SMSService
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -143,6 +145,47 @@ from rest_framework_simplejwt.exceptions import TokenError
 from ..models import CourierStatus
 class CourierAuthService:
     @staticmethod
+    @transaction.atomic
+    def close_courier_active_tasks(usr) -> int:
+        print("eleje")
+        courier = getattr(usr, "courier", None)
+        active_assignments = TaskAssignment.objects.filter(
+            courier=courier,
+            status__in=[
+                TaskAssignment.Status.ACCEPTED,
+                TaskAssignment.Status.ACTIVE,
+                TaskAssignment.Status.CREATED,
+
+            ],
+            is_active=True,
+        ).update(
+            status=TaskAssignment.Status.CANCELLED,
+            is_active=False,
+            completed_at=timezone.now(),
+        )
+
+        task_ids = list(
+            active_assignments.values_list("task_id", flat=True)
+        )
+
+        active_assignments.update(
+            status=TaskAssignment.Status.CANCELLED,
+            is_active=False,
+            completed_at=timezone.now(),
+        )
+
+        Task.objects.filter(
+            id__in=task_ids,
+            status__in=[
+                Task.Status.ACCEPTED,
+                Task.Status.IN_PROGRESS,
+            ],
+        ).update(
+            status=Task.Status.CANCELLED,
+            actual_completed_at=timezone.now(),
+        )
+        print("Taskassignement's closed")
+    @staticmethod
     def login_start(username, password):
         if not username or not password:
             raise serializers.ValidationError("A felhasználónév és a jelszó megadása kötelező!")
@@ -157,7 +200,7 @@ class CourierAuthService:
 
         if not user.is_active:
             raise serializers.ValidationError("Ez a fiók fel van függesztve!")
-
+        
         pre_auth_token = CourierAuthService.initiate_pre_auth(user)
         twofa_methods = CourierAuthService.get_available_2fa_methods(user)
         return {"pre_auth_token": pre_auth_token, **twofa_methods}
@@ -288,7 +331,10 @@ class CourierAuthService:
 
         #JWT generálás
         refresh = RefreshToken.for_user(user)
+        CourierAuthService.close_courier_active_tasks(user)
         return {
             "refresh": str(refresh),
             "access": str(refresh.access_token),
         }
+
+    

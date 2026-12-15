@@ -327,7 +327,7 @@ class CourierMatchingService:
                 task=pickup_task,
                 is_active=True,
                 courier__isnull=True,
-                status=TaskAssignment.Status.ACTIVE,
+                status=TaskAssignment.Status.CREATED,
             )
             .first()
         )
@@ -353,7 +353,7 @@ class CourierMatchingService:
                 task=delivery_task,
                 is_active=True,
                 courier__isnull=True,
-                status=TaskAssignment.Status.ACTIVE,
+                status=TaskAssignment.Status.CREATED,
             )
             .first()
         )
@@ -406,7 +406,7 @@ class CourierMatchingService:
             TaskAssignment.objects.filter(
                 is_active=True,
                 courier__isnull=True,
-                status=TaskAssignment.Status.ACTIVE,
+                status=TaskAssignment.Status.CREATED,
                 task__task_type=Task.TaskType.PICKUP,
                 task__status=Task.Status.CREATED,
             )

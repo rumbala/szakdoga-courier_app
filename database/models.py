@@ -703,6 +703,7 @@ class Task(models.Model):
 
 class TaskAssignment(models.Model):
     class Status(models.TextChoices):
+        CREATED = "CREATED", "Created"
         OFFERED = "OFFERED", "Offered"
         ACCEPTED = "ACCEPTED", "Accepted"
         ACTIVE = "ACTIVE", "Active"
