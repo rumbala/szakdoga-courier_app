@@ -428,7 +428,7 @@ class ProductImage(models.Model):
 class Restaurant(models.Model):
     user = models.OneToOneField(User, on_delete=models.SET_NULL, null=True)
     name = models.CharField(max_length=255)
-    address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True)
+    address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True, related_name="address")
     phone_number = PhoneNumberField(region=None)
     comment = models.TextField(blank=True)
         ## Removed -- Address contains this two information.

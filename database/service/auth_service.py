@@ -1,9 +1,10 @@
+from datetime import date
 import uuid
 import random
 from django.core.cache import cache
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from ..models import Courier
+from ..models import City, Courier, Equipment, Restaurant, RestaurantProduct
 from django.core.mail import send_mail
 from database.service.sms_service import SMSService
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -34,6 +35,110 @@ class CourierRegistrationService:
             is_active=False
         )
         return courier
+class CourierRegistrationService:
+    # Teszt környezet része
+    @staticmethod
+    def create_default_equipments(courier: Courier): 
+        # Tesztelés idejére
+        equipments = [
+            Equipment(
+                courier=courier,
+                name="Futár táska",
+                price=3500,
+                size="L",
+                type=Equipment.EquipmentType.BAG,
+                production_date=date.today(),
+                release_date=date.today(),
+            ),
+            Equipment(
+                courier=courier,
+                name="Biciklis sisak",
+                price=2000,
+                size="M",
+                type=Equipment.EquipmentType.HELMET,
+                production_date=date.today(),
+                release_date=date.today(),
+            ),
+            Equipment(
+                courier=courier,
+                name="Esőkabát",
+                price=2800,
+                size="L",
+                type=Equipment.EquipmentType.RAINCOAT,
+                production_date=date.today(),
+                release_date=date.today(),
+            ),
+            Equipment(
+                courier=courier,
+                name="Powerbank",
+                price=5000,
+                size="Standard",
+                type=Equipment.EquipmentType.POWERBANK,
+                production_date=date.today(),
+                release_date=date.today(),
+            ),
+        ]
+
+        Equipment.objects.bulk_create(equipments)
+        return True
+    
+
+    @staticmethod
+    @transaction.atomic
+    def register_courier(validated_data: dict) -> Courier:
+
+        # User létrehozás
+        user = User.objects.create_user(
+            username=validated_data["username"],
+            email=validated_data["email"],
+            password=validated_data["password"],
+            first_name=validated_data["first_name"],
+            last_name=validated_data["last_name"],
+        )
+
+        # 2. UserProfile létrehozása
+        # user=user,
+        # birth_date=validated_data["birth_date"],
+        # birth_place=validated_data["birth_place"],
+        # nationality=validated_data["nationality"],
+        # mothers_name=validated_data["mothers_name"],
+        # postal_code=validated_data["postal_code"],
+        # city=validated_data["city"],
+        # street=validated_data["street"],
+        # house_number=validated_data["house_number"],
+        # floor=validated_data.get("floor", ""),
+        # door=validated_data.get("door", ""),
+        # doorbell=validated_data.get("doorbell", ""),
+
+        # Courier létrehozás
+        courier = Courier.objects.create(
+            user=user,
+            phone_number=validated_data["phone"],
+            vehicle_type=validated_data["vehicle_type"],
+        )
+        # bank_account=validated_data["bank_account"],
+        # has_license=validated_data["has_license"],
+        
+        # városok lekérése
+        cities = City.objects.filter(
+            name__in=["Pécs", "Magyarország"]
+        )
+
+        # CourierCity kapcsolat
+        CourierCity.objects.bulk_create([
+            CourierCity(
+                courier=courier,
+                city=city,
+                start_date=date.today(),
+                is_active=True
+            )
+            for city in cities
+        ])
+
+        CourierRegistrationService.create_default_equipments(courier)
+        return courier
+
+    
 from rest_framework_simplejwt.exceptions import TokenError  
 from ..models import CourierStatus
 class CourierAuthService:
@@ -187,4 +292,3 @@ class CourierAuthService:
             "refresh": str(refresh),
             "access": str(refresh.access_token),
         }
-

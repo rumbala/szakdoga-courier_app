@@ -3,7 +3,7 @@
 // és sosem tekint egy műveletet sikeresnek a backend visszaigazolása nélkül.
 import { createStore } from "./store.js";
 import { TaskType } from "../domain/taskTypes.js";
-import { getOfferedTask, acceptTask, rejectTask, completeTask } from "../infrastructure/api/taskApi.js";
+import { getOfferedTask, acceptTask, rejectTask, completeTask, getActiveTask } from "../infrastructure/api/taskApi.js";
 import { ApiError } from "../infrastructure/api/ApiError.js";
 import { isOnline } from "../infrastructure/network/connectivity.js";
 
@@ -37,6 +37,45 @@ function setBusy(busy) { store.set({ busy }); }
 export const taskState = {
   get: store.get,
   subscribe: store.subscribe,
+
+async restore() {
+  if (!isOnline()) return;
+
+  try {
+    const active = await getActiveTask();
+
+    if (active && active.status === "CREATED") {
+      store.set({
+        active: null,
+        offered: active,
+      });
+
+      persist(null, store.get().checked);
+      return;
+    }
+
+    if (active) {
+      store.set({
+        active,
+        offered: null,
+      });
+
+      persist(active, store.get().checked);
+    } else {
+      store.set({
+        active: null,
+        checked: [],
+      });
+
+      persist(null, []);
+
+      await this.refreshOffered();
+    }
+  } catch (err) {
+    console.error("[TASK RESTORE] Hiba:", err);
+    // Hálózati hiba esetén megtartjuk a lokális adatokat.
+  }
+},
 
   /** Felkínált feladat lekérése (push értesítés, induláskor, kapcsolat-visszaálláskor). */
   async refreshOffered() {

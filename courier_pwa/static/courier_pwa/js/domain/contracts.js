@@ -60,6 +60,7 @@ export const ENDPOINTS = {
   acceptTask:   { path: (id) => `courier/tasks/${id}/accept/`, method: "POST", planned: true },   // [TERVEZETT]
   rejectTask:   { path: (id) => `courier/tasks/${id}/reject/`, method: "POST", planned: true },   // [TERVEZETT]
   completeTask: { path: (id) => `courier/tasks/${id}/complete/`, method: "POST", planned: true }, // [TERVEZETT]
+  activeTask:   { path: "courier/tasks/active/", method: "GET", planned: true },
 
   // --- A Figma-képernyőkhöz tartozó, dokumentálatlan végpontok [KITALÁLT]
   deliveryAreas:{ path: "courier/delivery-areas/", method: "GET", planned: true },
@@ -120,7 +121,8 @@ export const FIELDS = {
   push: { req: { subscription: "subscription" } },                      // [KITALÁLT]
 
   task: {                                                               // [KITALÁLT – a megrendelői válasz szerint az ajánlaton nincs vevőnév]
-    id: "task_assignment_id", type: "type",                             // type: "PICKUP" | "DELIVERY" [DOKUMENTÁLT típusnevek]
+    id: "id", type: "type",                             // type: "PICKUP" | "DELIVERY" [DOKUMENTÁLT típusnevek]
+    status: "status",                                                   //status 
     pickup: "pickup",                                                   // {name, address, latitude, longitude}
     dropoff: "dropoff",                                                 // {address, latitude, longitude}
     fee: "fee", bonus: "bonus", currency: "currency",
@@ -132,6 +134,8 @@ export const FIELDS = {
     routeGeometry: "route_geometry",                                    // [DOKUMENTÁLT kulcs]
     point: { name: "name", address: "address", latitude: "latitude", longitude: "longitude", phone: "phone" },
     item: { id: "id", name: "name", quantity: "quantity" },
+    tip: "tip",
+    distance: "distance_km",
   },
 
   area: {                                                               // [KITALÁLT]

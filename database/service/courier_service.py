@@ -53,9 +53,10 @@ class CourierPositionService:
             },
             timeout=LIVE_POSITION_TTL_SECONDS,
         )
-        active_orders = CourierPositionService.get_active_orders_for_courier(courier)
-        for order in active_orders:
-            CourierPositionService._buffer_for_history(courier, order, latitude, longitude, timestamp)
+        # TODO: Redis szervert ellenőrizni kell, hibára fut a kérés
+        # active_orders = CourierPositionService.get_active_orders_for_courier(courier)
+        # for order in active_orders:
+        #     CourierPositionService._buffer_for_history(courier, order, latitude, longitude, timestamp)
 
     @staticmethod
     def get_live_position(courier):
@@ -266,7 +267,7 @@ class CourierProfileService:
         }
     
 class CourierDeliveryAreasService:
-# A futár saját városait a CourierCity kapcsolótáblából kérjük le.
+    # A futár saját városait a CourierCity kapcsolótáblából kérjük le.
     # A CourierCity.is_active értéke határozza meg az active és egyelőre a selected mezőt is.
     # A bónuszokat a rendszer az aktuális dátum és idő alapján számolja.
     # A futár Courier.vehicle_type értéke alapján szűrjük a bónuszokat.
@@ -378,3 +379,49 @@ class CourierZonesService:
                 }
             ],
         }
+
+# ---------------------
+# -----------Task és pushnotification ---------
+# ---------------------
+# //CourierPushService.send_new_task_notification(courier)
+from django.conf import settings
+from django.core.cache import cache
+from pywebpush import webpush, WebPushException
+class CourierPushService:
+
+    @staticmethod
+    def save_subscription(courier, subscription):
+        cache.set(
+            f"courier_push_{courier.id}",
+            subscription,
+            timeout=None
+        )
+
+    @staticmethod
+    def send_new_task_notification(courier):
+        subscription = cache.get(f"courier_push_{courier.id}")
+
+        if not subscription:
+            return False
+
+        try:
+            webpush(
+                subscription_info=subscription,
+                data=json.dumps({
+                    "type": "NEW_TASK_OFFER"
+                }),
+                vapid_private_key=settings.VAPID_PRIVATE_KEY_PATH,
+                vapid_claims={
+                    "sub": settings.VAPID_SUBJECT
+                }
+            )
+            print("Sikeres webpush küldés.")
+            return True
+
+        except WebPushException as error:
+            response = getattr(error, "response", None)
+
+            if response is not None and response.status_code in (404, 410):
+                cache.delete(f"courier_push_{courier.id}")
+
+            return False

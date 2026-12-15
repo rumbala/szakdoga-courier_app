@@ -1,7 +1,7 @@
 from rest_framework import serializers #library - package
 from django.contrib.auth.models import User
 #from .models import Image #Maga az Image user
-from .models import Courier, City, CourierCity, CourierPosition, CourierStatus
+from .models import Courier, City, CourierCity, CourierPosition, CourierStatus, VehicleType
 from .service.auth_service import CourierRegistrationService
 from phonenumber_field.serializerfields import PhoneNumberField
 #Miként alakuljanak a model-ek JSON formátumó objektummá
@@ -20,54 +20,48 @@ from phonenumber_field.serializerfields import PhoneNumberField
 #----------------------------------------
 #------Courier registration--------------
 #----------------------------------------
-#[POST]
-"""Serializer
-    ↓
-validáció
-    ↓
-View
-    ↓
-Service
-    ↓
-User + Courier + CourierCity létrehozása"""
-class CourierRegistrationSerializer(serializers.ModelSerializer):
-    username = serializers.CharField(write_only=True)
-    email = serializers.EmailField(write_only=True)
+class CourierRegistrationSerializer(serializers.Serializer):
+    # User
+    username = serializers.CharField()
     password = serializers.CharField(write_only=True)
-    first_name = serializers.CharField(write_only=True)
-    last_name = serializers.CharField(write_only=True)
+    email = serializers.EmailField()
+    first_name = serializers.CharField()
+    last_name = serializers.CharField()
 
-    phone_number = PhoneNumberField()
+    # UserProfile
+    birth_date = serializers.DateField()
+    birth_place = serializers.CharField()
+    nationality = serializers.CharField()
+    mothers_name = serializers.CharField()
 
-    city_id = serializers.PrimaryKeyRelatedField( #if not exists return error code
-        queryset=City.objects.all(),
-        write_only=True
-    )
-    
-    class Meta:
-        model = Courier
-        fields = [
-            'username',
-            'email',
-            'password',
-            'first_name',
-            'last_name',
-            'phone_number',
-            'vehicle_type',
-            'city_id'
-        ]
+    postal_code = serializers.CharField()
+    city = serializers.CharField()
+    street = serializers.CharField()
+    house_number = serializers.CharField()
+
+    floor = serializers.CharField(required=False, allow_blank=True)
+    door = serializers.CharField(required=False, allow_blank=True)
+    doorbell = serializers.CharField(required=False, allow_blank=True)
+
+    # Courier
+    phone = serializers.CharField()
+    bank_account = serializers.CharField()
+    has_license = serializers.BooleanField()
+    vehicle_type = serializers.CharField()
+
     def validate_username(self, value):
         if User.objects.filter(username=value).exists():
-            raise serializers.ValidationError("Ez a felhasználónév már foglalt.")
-        return value
-    
-    def validate_phone_number(self, value):
-        if Courier.objects.filter(phone_number=value).exists():
-            raise serializers.ValidationError("Ez a telefonszám már regisztrálva van.")
+            raise serializers.ValidationError(
+                "Ez a felhasználónév már foglalt."
+            )
         return value
 
-    def create(self, validated_data):
-        return CourierRegistrationService.register_courier(validated_data)
+    def validate_phone_number(self, value):
+        if Courier.objects.filter(phone_number=value).exists():
+            raise serializers.ValidationError(
+                "Ez a telefonszám már regisztrálva van."
+            )
+        return value
     
 #----------------------------------------
 #-------------Courier login--------------
@@ -80,7 +74,7 @@ from django.core.cache import cache
 from django.core.mail import send_mail
 from .service.auth_service import CourierAuthService
 
-class CourierLoginSerializer(serializers.Serializer): #Szimpla Serializer, csak validálunk vele
+class CourierLoginSerializer(serializers.Serializer): #Szimpla Serializer, csak validáció
     username = serializers.CharField(write_only=True) 
     password = serializers.CharField(write_only=True)
     #fill inputs -> trigger_check -> select2famethod -> send mail/sms -> auth: send token

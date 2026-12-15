@@ -35,6 +35,41 @@ class CityAdmin(GISModelAdmin):
 class AddressAdmin(GISModelAdmin):
     gis_widget = CustomOSMWidget
     gis_widget_kwargs = GIS_WIDGET_KWARGS
+    def save_model(self, request, obj, form, change):
+        print("\n========== ADDRESS GPS DEBUG ==========")
+        print("Cím:", obj)
+        print("FORM GPS:", form.cleaned_data.get("gps_location"))
+
+        print(
+            "FORM SRID:",
+            form.cleaned_data["gps_location"].srid
+            if form.cleaned_data.get("gps_location")
+            else None
+        )
+
+        super().save_model(request, obj, form, change)
+
+        # Újra lekérjük az adatbázisból a ténylegesen mentett értéket
+        obj.refresh_from_db()
+
+        gps = obj.gps_location
+
+        print("SAVED GPS:", gps)
+        print("SAVED SRID:", gps.srid if gps else None)
+
+        if gps:
+            print("SAVED LONGITUDE (X):", gps.x)
+            print("SAVED LATITUDE (Y):", gps.y)
+
+            gps_wgs84 = gps.clone()
+
+            if gps_wgs84.srid != 4326:
+                gps_wgs84.transform(4326)
+
+            print("WGS84 LONGITUDE:", gps_wgs84.x)
+            print("WGS84 LATITUDE:", gps_wgs84.y)
+
+        print("=======================================\n")
 @admin.register(Restaurant)
 class RestaurantAdmin(GISModelAdmin):
     gis_widget = CustomOSMWidget

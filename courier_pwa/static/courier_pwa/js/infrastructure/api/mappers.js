@@ -6,10 +6,24 @@ const T = FIELDS.task;
 
 function mapPoint(raw) {
   if (!raw) return null;
+
   const P = T.point;
+  const rawAddress = raw[P.address];
+
+  const address = rawAddress
+    ? [
+        rawAddress.city,
+        rawAddress.postal_code,
+        rawAddress.street,
+        rawAddress.house_number,
+        rawAddress.floor_number,
+        rawAddress.door_number,
+      ].filter(Boolean).join(", ")
+    : null;
+
   return {
     name: raw[P.name] ?? null,
-    address: raw[P.address] ?? null,
+    address,
     latitude: raw[P.latitude] != null ? Number(raw[P.latitude]) : null,
     longitude: raw[P.longitude] != null ? Number(raw[P.longitude]) : null,
     phone: raw[P.phone] ?? null,
@@ -22,6 +36,7 @@ export function mapOffer(raw) {
   const type = raw[T.type];
   return {
     id: raw[T.id],
+    status: raw[T.status],
     type: isTaskType(type) ? type : null,
     pickup: mapPoint(raw[T.pickup]),
     dropoff: mapPoint(raw[T.dropoff]),
@@ -30,6 +45,8 @@ export function mapOffer(raw) {
     currency: raw[T.currency] ?? "Ft",
     pickupEtaMinutes: raw[T.pickupEtaMinutes] ?? null,
     deliveryEtaMinutes: raw[T.deliveryEtaMinutes] ?? null,
+    tip: raw[T.tip] ?? 0,
+    distanceKm: raw[T.distance] ?? null,
   };
 }
 

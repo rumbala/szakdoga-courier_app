@@ -132,4 +132,7 @@ export async function startCourierApp() {
 }).catch(() => {});
   router.start();
   fetchOffer();
+  setTimeout(async () => {
+    await taskState.restore();
+  }, 5000);
 }

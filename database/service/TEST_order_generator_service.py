@@ -10,6 +10,8 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
+
+from database.service.courier_matching_service import CourierMatchingService
 from ..models import (
     Customer,
     CustomerDeliveryAddress,
@@ -37,12 +39,11 @@ TEST_MAX_ITEMS = 7
 class OrderMonitoringService:
 
     MIN_PICKUP_TASKS = 3
-    INTERVAL_SECONDS = 360
+    INTERVAL_SECONDS = 60
 
     # Szerver memóriájában tárolt tesztadatok
     collected_orders = {}
     collected_tasks = {}
-
     @staticmethod
     def check_cities():
 
@@ -126,6 +127,38 @@ class OrderMonitoringService:
 
             # 6. Taskok tárolása
             OrderMonitoringService.collected_tasks[city.pk] = city_tasks
+            # Kizárólag a pickup taskok kiosztása
+            for pickup_task in city_tasks:
+                if pickup_task.task_type != Task.TaskType.PICKUP:
+                    continue
+
+                if TaskAssignment.objects.filter(
+                    task=pickup_task,
+                    is_active=True,
+                ).exists():
+                    continue
+
+                assignment = CourierMatchingService.get_ranked_candidates(pickup_task)
+
+                if assignment:
+                    delivery_task = next(
+                        (
+                            task for task in city_tasks
+                            if task.order_id == pickup_task.order_id
+                            and task.task_type == Task.TaskType.DELIVERY
+                        ),
+                        None,
+                    )
+
+                    if delivery_task and not TaskAssignment.objects.filter(
+                        task=delivery_task,
+                        is_active=True,
+                    ).exists():
+                        TaskAssignmentService.create_assignement_for_task(
+                            delivery_task,
+                            assignment.courier,
+                            initial_status=TaskAssignment.Status.CREATED,
+                        )
 
             print(
                 f"[MONITOR] {city.name}: "
@@ -142,7 +175,20 @@ class OrderMonitoringService:
 
         try:
             while True:
+
+                print("[MONITOR] Rendelések és taskok ellenőrzése.")
+
                 OrderMonitoringService.check_cities()
+
+                print("[MATCHING] Batch kiosztás indul.")
+
+                assigned = CourierMatchingService.assign_pending_pickups()
+
+                print(
+                    f"[MATCHING] Sikeresen kiosztott feladatok: "
+                    f"{len(assigned)}"
+                )
+
                 time.sleep(OrderMonitoringService.INTERVAL_SECONDS)
 
         except KeyboardInterrupt:

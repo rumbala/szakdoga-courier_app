@@ -19,6 +19,18 @@ export async function acceptTask(id) {
   return mapActiveTask(await request(ENDPOINTS.acceptTask, { pathParams: id }));
 }
 
+/** A futár elfogadott vagy folyamatban lévő feladata. */
+export async function getActiveTask() {
+  try {
+    return mapActiveTask(await request(ENDPOINTS.activeTask));
+  } catch (err) {
+    if (err instanceof ApiError && err.kind === "http" && err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
+}
+
 export function rejectTask(id) {
   return request(ENDPOINTS.rejectTask, { pathParams: id });
 }
